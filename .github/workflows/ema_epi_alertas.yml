@@ -48,8 +48,11 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python scripts/ema_epi_sync_supabase.py
 
+      # Corre siempre: si la API ePI cayó, vincula los documentos ya guardados en
+      # Supabase (--origen auto). Un fallo de CIMA no marca la corrida en rojo.
       - name: Vincular con CIMA (nregistro)
-        if: steps.scraper.outputs.fuente_ok == 'true'
+        if: always()
+        continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

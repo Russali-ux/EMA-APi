@@ -15,11 +15,18 @@ Métodos, de más a menos confiable:
      primera palabra del nombre y exige que comparta principio activo /
      nombre. Requiere revisión manual.
 
-Lee data/ema_epi_data.json (salida del scraper); no depende de Alertas-analyzer.
+Origen de los documentos (--origen):
+  auto      (por defecto) data/ema_epi_data.json si la corrida de hoy trajo
+            datos; si la fuente EMA cayó o no hay JSON, lee los documentos ya
+            guardados en Supabase (ema_epi_documentos). Así se vincula aunque
+            la API ePI de la EMA esté caída.
+  json      solo data/ema_epi_data.json
+  supabase  solo ema_epi_documentos
 
 Uso:
-    python scripts/ema_epi_vincular_cima.py            # escribe en Supabase
-    python scripts/ema_epi_vincular_cima.py --dry-run  # solo imprime
+    python scripts/ema_epi_vincular_cima.py                     # escribe en Supabase
+    python scripts/ema_epi_vincular_cima.py --dry-run           # solo imprime
+    python scripts/ema_epi_vincular_cima.py --origen supabase
 """
 
 import argparse
@@ -197,27 +204,54 @@ def guardar(vinculos: list[dict]):
     resp.raise_for_status()
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
-
+def documentos_json() -> list[dict] | None:
+    """Documentos de la corrida actual, o None si la fuente cayó / no hay JSON."""
     if os.path.exists(ESTADO_PATH):
         with open(ESTADO_PATH, encoding="utf-8") as f:
             if json.load(f).get("estado") == "fuente_caida":
-                print("Fuente EMA caída en esta corrida: no hay datos nuevos que vincular.")
-                return
-
+                return None
     if not os.path.exists(DATA_PATH):
-        print(f"No existe {DATA_PATH}; nada que vincular.")
-        return
+        return None
+    with open(DATA_PATH, encoding="utf-8") as f:
+        return json.load(f).get("documentos", [])
 
-    if not args.dry_run and (not SUPABASE_URL or not SUPABASE_KEY):
+
+def documentos_supabase() -> list[dict]:
+    """Documentos ya guardados en ema_epi_documentos (última versión conocida)."""
+    resp = requests.get(
+        f"{SUPABASE_URL}/rest/v1/ema_epi_documentos",
+        headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"},
+        params={
+            "select": "bundle_id,idioma,nombre_medicamento,numeros_eu,identificadores,agencia",
+            "order": "nombre_medicamento.asc",
+            "limit": "5000",
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json() or []
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--origen", choices=("auto", "json", "supabase"), default="auto")
+    args = parser.parse_args()
+
+    necesita_supabase = not args.dry_run or args.origen != "json"
+    if necesita_supabase and (not SUPABASE_URL or not SUPABASE_KEY):
         print("ERROR: configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY", file=sys.stderr)
         sys.exit(1)
 
-    with open(DATA_PATH, encoding="utf-8") as f:
-        documentos = json.load(f).get("documentos", [])
+    documentos = None if args.origen == "supabase" else documentos_json()
+    if documentos is not None:
+        print(f"Origen: {DATA_PATH} ({len(documentos)} documentos de esta corrida)")
+    elif args.origen == "json":
+        print("Fuente EMA caída o sin JSON en esta corrida: nada que vincular (--origen json).")
+        return
+    else:
+        documentos = documentos_supabase()
+        print(f"Origen: Supabase ema_epi_documentos ({len(documentos)} documentos ya guardados)")
 
     cima = Cima()
     total = {"alta": 0, "baja": 0, "sin_match": 0}
