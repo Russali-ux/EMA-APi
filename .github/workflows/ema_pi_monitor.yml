@@ -1,0 +1,37 @@
+name: EMA Información de Producto (JSON data files) → Supabase
+
+on:
+  schedule:
+    # La EMA regenera los JSON a las 06:00 y 18:00 (Ámsterdam).
+    # 06:30 y 18:30 UTC ≈ 01:30 y 13:30 Lima, siempre después de cada regeneración.
+    - cron: "30 6,18 * * *"
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: "Ventana de días hacia atrás (primera carga: 400)"
+        required: false
+        default: "30"
+
+concurrency:
+  group: ema-pi-monitor
+  cancel-in-progress: false
+
+jobs:
+  pi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Detectar cambios de Información de Producto y subir a Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python scripts/ema_pi_monitor.py --dias "${{ github.event.inputs.dias || '30' }}"

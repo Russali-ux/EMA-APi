@@ -1,5 +1,9 @@
 # EMA/AEMPS ePI Monitor
 
+> **Nuevo (29/11/2026): monitor de Información de Producto desde los JSON data files de la EMA**
+> (`scripts/ema_pi_monitor.py`, ver sección al final). Cubre los ~1 500 medicamentos
+> centralizados autorizados y no depende de la API ePI.
+
 Monitorea cambios de contenido en documentos ePI (Ficha Técnica/SPC, Anexo II,
 rotulado, Prospecto/PL) publicados a través de la **EMA.EPI.Consuming API**
 (https://epi.developer.ema.europa.eu/api-details) para:
@@ -176,3 +180,27 @@ Hasta aplicarlas, el paso *Sincronizar con Supabase* fallará porque las tablas
 
 `pytest` corre `tests/test_offline.py` (sin red): caída de la fuente,
 4xx sin reintento, hash estable, conversión EU → nregistro y resumen de cambios.
+
+
+## 📑 Monitor de Información de Producto (JSON data files de la EMA) — 29/11/2026
+
+Equivalente EMA del monitor CIMA de Alertas-analyzer. Usa los **JSON data files**
+oficiales de la web de la EMA (se regeneran a las 06:00 y 18:00, hora de Ámsterdam):
+
+| Archivo | Para qué |
+|---|---|
+| `medicines-output-medicines_json-report_en.json` | nombre, INN, principio activo, titular, ATC, estado, `revision_number`, `latest_procedure_affecting_product_information`, fecha de decisión CE |
+| `documents-output-epar_documents_json-report_en.json` | PDF `product-information` (FT/SmPC + Anexo II + etiquetado + prospecto) con su `last_updated_date`, traducción al español y `product-information-tracked-changes` |
+
+- **Cambio** = nueva `last_updated_date` del PDF de Información de Producto de un medicamento humano.
+  Se guarda en `public.ema_pi_cambios` (`sql/003_ema_pi_cambios.sql`), único por
+  (`ema_product_number`, `pi_actualizado_en`) → idempotente.
+- El JSON solo trae la **última** versión de cada PDF: la primera carga (`--dias 400`) deja un
+  cambio por medicamento; el historial se arma con las corridas siguientes.
+- Workflow `ema_pi_monitor.yml`: 06:30 y 18:30 UTC, ventana de 30 días (manual: input `dias`).
+- Alertas-analyzer lo muestra en CIMA → pestaña **“🇪🇺 Cambios EMA”** y lo usa para sugerir
+  la actualización de FT en el seguimiento de señales PRAC.
+
+```bash
+python scripts/ema_pi_monitor.py --dias 400 --dry-run   # prueba sin Supabase
+```
