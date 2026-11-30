@@ -14,3 +14,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Snapshot local del monitor de Información de Producto (se regenera en cada corrida)
+data/ema_pi_cambios.json
