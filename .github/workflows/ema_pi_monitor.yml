@@ -2,9 +2,10 @@ name: EMA Información de Producto (JSON data files) → Supabase
 
 on:
   schedule:
-    # La EMA regenera los JSON a las 06:00 y 18:00 (Ámsterdam).
-    # 06:30 y 18:30 UTC ≈ 01:30 y 13:30 Lima, siempre después de cada regeneración.
-    - cron: "30 6,18 * * *"
+    # Una vez al día. La EMA regenera los JSON a las 06:00 y 18:00 (Ámsterdam);
+    # 06:30 UTC = 01:30 Lima, después de la regeneración de la mañana, que ya
+    # incluye todo lo publicado el día anterior.
+    - cron: "30 6 * * *"
   workflow_dispatch:
     inputs:
       dias:

@@ -197,7 +197,7 @@ oficiales de la web de la EMA (se regeneran a las 06:00 y 18:00, hora de Ámster
   (`ema_product_number`, `pi_actualizado_en`) → idempotente.
 - El JSON solo trae la **última** versión de cada PDF: la primera carga (`--dias 400`) deja un
   cambio por medicamento; el historial se arma con las corridas siguientes.
-- Workflow `ema_pi_monitor.yml`: 06:30 y 18:30 UTC, ventana de 30 días (manual: input `dias`).
+- Workflow `ema_pi_monitor.yml`: una vez al día, 06:30 UTC (01:30 Lima), ventana de 30 días (manual: input `dias`).
 - Alertas-analyzer lo muestra en CIMA → pestaña **“🇪🇺 Cambios EMA”** y lo usa para sugerir
   la actualización de FT en el seguimiento de señales PRAC.
 
